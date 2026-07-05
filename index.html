@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TomatoTimer</title>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Microsoft YaHei', sans-serif;
+            transition: background 0.3s ease, color 0.3s ease;
+            overflow: hidden;
+            position: relative;
+            user-select: none;
+        }
+
+        /* === Theme === */
+        body[data-theme="light"] {
+            background: #f5f0eb;
+            color: #333;
+        }
+        body[data-theme="dark"] {
+            background: #1a1e2e;
+            color: #d8dce6;
+        }
+
+        /* === Date === */
+        .date {
+            font-size: 1.4rem;
+            font-weight: 300;
+            letter-spacing: 0.15em;
+            opacity: 0.6;
+        }
+
+        /* === Timer === */
+        .timer {
+            font-family: 'Microsoft YaHei', sans-serif;
+            font-size: 12vw;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.04em;
+            margin: 2rem 0;
+            line-height: 1;
+        }
+        body[data-theme="light"] .timer { color: #1a1a1a; }
+        body[data-theme="dark"]  .timer { color: #f0f0f0; }
+
+        /* === Controls === */
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        .btn {
+            padding: 0.7rem 2.2rem;
+            font-size: 1rem;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            letter-spacing: 0.1em;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.3s ease, color 0.3s ease;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn:focus-visible { outline: 2px solid; outline-offset: 2px; border-radius: 10px; }
+
+        body[data-theme="light"] .btn-primary { background: #e74c3c; color: #fff; box-shadow: 0 2px 8px rgba(231,76,60,0.2); }
+        body[data-theme="light"] .btn-primary:hover { box-shadow: 0 4px 14px rgba(231,76,60,0.3); transform: scale(1.03); }
+        body[data-theme="dark"]  .btn-primary { background: #c0392b; color: #fff; box-shadow: 0 2px 8px rgba(192,57,43,0.25); }
+        body[data-theme="dark"]  .btn-primary:hover { box-shadow: 0 4px 14px rgba(192,57,43,0.35); transform: scale(1.03); }
+
+        body[data-theme="light"] .btn-reset { background: transparent; color: #666; border: 1px solid rgba(0,0,0,0.12); }
+        body[data-theme="light"] .btn-reset:hover { background: rgba(0,0,0,0.04); }
+        body[data-theme="dark"]  .btn-reset { background: transparent; color: #8892a4; border: 1px solid rgba(255,255,255,0.1); }
+        body[data-theme="dark"]  .btn-reset:hover { background: rgba(255,255,255,0.05); }
+
+        /* === Tomatoes === */
+        .tomato-count {
+            font-size: 1.1rem;
+            opacity: 0.5;
+            margin: 1.5rem 0;
+            transition: opacity 0.3s ease;
+        }
+        .tomato-count.highlight { opacity: 1; }
+        .tomato-icon { display: inline-block; }
+        .tomato-icon.pop { animation: pop 0.4s ease; }
+        @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+        /* === Theme Toggle === */
+        .theme-toggle {
+            position: fixed;
+            bottom: 1.8rem;
+            right: 1.8rem;
+            background: none;
+            border: none;
+            font-size: 1.4rem;
+            cursor: pointer;
+            padding: 0.4rem;
+            opacity: 0.5;
+            transition: opacity 0.2s ease;
+        }
+        .theme-toggle:hover { opacity: 1; }
+        .theme-toggle:focus-visible { outline: 2px solid; outline-offset: 2px; border-radius: 4px; }
+
+        /* === Large screens === */
+        @media (min-width: 1024px) {
+            .date  { font-size: 1.8rem; }
+            .timer { font-size: 10vw; }
+        }
+
+        /* === Fullscreen Toggle (top-right, hover to reveal) === */
+        .fs-toggle {
+            position: fixed;
+            top: 1.8rem;
+            right: 1.8rem;
+            background: none;
+            border: none;
+            font-size: 1.4rem;
+            cursor: pointer;
+            padding: 0.4rem;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 10;
+        }
+        .fs-toggle:hover { opacity: 0.5; }
+        .fs-toggle:active { opacity: 1; }
+        .fs-toggle:focus-visible { outline: 2px solid; outline-offset: 2px; border-radius: 4px; }
+    </style>
+</head>
+<body data-theme="light">
+
+    <div class="date" id="date"></div>
+    <div class="timer" id="timer">25:00</div>
+    <div class="controls">
+        <button class="btn btn-primary" id="startBtn">开 始</button>
+        <button class="btn btn-reset"   id="resetBtn">重 置</button>
+    </div>
+    <div class="tomato-count" id="tomatoCount">
+        <span class="tomato-icon" id="tomatoIcon">🍅</span> × <span id="countNum">0</span>
+    </div>
+
+    <button class="theme-toggle" id="themeToggle" title="切换主题"></button>
+    <button class="fs-toggle"    id="fsToggle"   title="全屏"></button>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ── Elements ──
+        const $date      = document.getElementById('date');
+        const $timer     = document.getElementById('timer');
+        const $startBtn  = document.getElementById('startBtn');
+        const $resetBtn  = document.getElementById('resetBtn');
+        const $countNum  = document.getElementById('countNum');
+        const $icon      = document.getElementById('tomatoIcon');
+        const $countBox  = document.getElementById('tomatoCount');
+        const $theme     = document.getElementById('themeToggle');
+        const $fsToggle  = document.getElementById('fsToggle');
+
+        // ── State ──
+        const TOTAL = 25 * 60;
+        let remaining = TOTAL;
+        let running   = false;
+        let intervalId = null;
+        let count = 0;
+
+        // ── Theme ──
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        setTheme(prefersDark ? 'dark' : 'light');
+
+        $theme.addEventListener('click', function () {
+            setTheme(document.body.dataset.theme === 'light' ? 'dark' : 'light');
+        });
+
+        function setTheme(t) {
+            document.body.dataset.theme = t;
+            $theme.textContent = t === 'light' ? '🌙' : '☀️';
+            $theme.setAttribute('aria-label', t === 'light' ? '切换至夜间模式' : '切换至日间模式');
+        }
+
+        // ── Fullscreen ──
+        function enterFS() {
+            var el = document.documentElement;
+            (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen).call(el);
+        }
+        function exitFS()  {
+            (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen).call(document);
+        }
+        function isFS() {
+            return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+        }
+        function syncFS() {
+            var fs = isFS();
+            document.body.classList.toggle('is-fs', fs);
+            $fsToggle.textContent = fs ? '⊞' : '⛶';
+            $fsToggle.setAttribute('title', fs ? '退出全屏' : '全屏');
+        }
+
+        ['fullscreenchange','webkitfullscreenchange','msfullscreenchange'].forEach(function (e) {
+            document.addEventListener(e, syncFS);
+        });
+        syncFS();
+
+        $fsToggle.addEventListener('click', function () {
+            isFS() ? exitFS() : enterFS();
+        });
+
+        // ── Date ──
+        function pad(n) { return String(n).padStart(2, '0'); }
+        var WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+        function renderDate() {
+            var d = new Date();
+            $date.textContent = d.getFullYear() + '年' + pad(d.getMonth() + 1) + '月' + pad(d.getDate()) + '日 ' + WEEKDAYS[d.getDay()];
+        }
+        renderDate();
+        setInterval(renderDate, 60000);
+
+        // ── Timer Display ──
+        function renderTimer() {
+            var m = Math.floor(remaining / 60);
+            var s = remaining % 60;
+            $timer.textContent = pad(m) + ':' + pad(s);
+        }
+
+        // ── Timer Logic ──
+        function tick() {
+            if (remaining <= 0) { complete(); return; }
+            remaining--;
+            renderTimer();
+        }
+
+        function start() {
+            running = true;
+            $startBtn.textContent = '暂 停';
+            intervalId = setInterval(tick, 1000);
+        }
+
+        function pause() {
+            running = false;
+            $startBtn.textContent = '继 续';
+            clearInterval(intervalId);
+        }
+
+        function complete() {
+            clearInterval(intervalId);
+            running = false;
+            $startBtn.textContent = '开 始';
+            count++;
+            $countNum.textContent = count;
+            $countBox.classList.add('highlight');
+            $icon.classList.remove('pop');
+            void $icon.offsetWidth;          // reflow → restart animation
+            $icon.classList.add('pop');
+            playMelody();
+        }
+
+        $startBtn.addEventListener('click', function () {
+            if (running) { pause(); }
+            else if (remaining > 0) { start(); }
+        });
+
+        $resetBtn.addEventListener('click', function () {
+            clearInterval(intervalId);
+            running   = false;
+            remaining = TOTAL;
+            $startBtn.textContent = '开 始';
+            renderTimer();
+        });
+
+        // ── Completion Melody (Web Audio API) ──
+        function playMelody() {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var now = ctx.currentTime;
+            // C5 – E5 – G5 – C6  ascending arpeggio
+            [523.25, 659.25, 783.99, 1046.50].forEach(function (freq, i) {
+                var osc  = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0, now + i * 0.22);
+                gain.gain.linearRampToValueAtTime(0.25, now + i * 0.22 + 0.04);
+                gain.gain.linearRampToValueAtTime(0, now + i * 0.22 + 0.4);
+                osc.connect(gain).connect(ctx.destination);
+                osc.start(now + i * 0.22);
+                osc.stop(now + i * 0.22 + 0.45);
+            });
+            setTimeout(function () { ctx.close(); }, 1600);
+        }
+
+        // ── Init ──
+        renderTimer();
+    })();
+    </script>
+</body>
+</html>
